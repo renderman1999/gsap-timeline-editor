@@ -1,55 +1,69 @@
-# Timeline Editor for GSAP | [gsap-editor.dymytrii.dev](https://gsap-editor.dymytrii.dev/)
+# Timeline Editor for GSAP
 
-Create, edit, preview, and share GSAP animations with ease. This open-source application provides a GUI for building complex GSAP timelines visually, without writing code directly. It's perfect for animators, designers, and developers looking to streamline their animation workflow.
+Fork di [Timeline Editor for GSAP](https://gsap-editor.dymytrii.dev/) di Dymytrii Ishchuk ([gsap-editor.dymytrii.dev](https://gsap-editor.dymytrii.dev/)).
 
-<img width="1466" height="777" alt="Screenshot 2025-08-14 at 21 32 03" src="https://github.com/user-attachments/assets/b709b603-2513-4060-8e9b-01a2891a680c" />
+Editor visivo per costruire timeline GSAP: keyframe, anteprima e codice esportato, senza scrivere a mano la sequenza. Questo fork estende l’editor originale con pin multipli, sezioni, label, layer aggiuntivi e un’anteprima HTML allineata allo stage.
 
-## ✨ Features
+<img width="1466" height="777" alt="Screenshot dell'editor originale" src="https://github.com/user-attachments/assets/b709b603-2513-4060-8e9b-01a2891a680c" />
 
-- **Visual Timeline Editing**: A visual representation of your animation timeline.
-- **Keyframe Management**: Easily add, edit, and delete keyframes.
-- **Drag & Drop and Resize**: Intuitively adjust keyframe timing and duration directly on the timeline.
-- **Precise Controls**: Set keyframe properties like delay, duration, and easing functions.
-- **Rich Transforms**: Apply multiple transforms per keyframe, including:
-  - Move (X, Y)
-  - Scale (X, Y)
-  - Rotate
-  - Skew (X, Y)
-  - Opacity
-  - CSS Filters (Blur, Brightness, etc.)
-- **Live Preview**: Instantly see your animations come to life in the preview pane.
-- **Layers**: Multiple targets per timeline (shape, text, image) with CSS selectors for export.
-- **Customizable preview objects**: Shapes, editable text, and image URLs per layer.
-- **Scroll-triggered timelines**: Scroll mode with scrub preview and ScrollTrigger code export.
-- **Playback Controls**: Play, pause, loop, and yo-yo your animations.
-- **Zoomable Timeline**: Zoom in for precise edits or zoom out for a full overview.
-- **Import/Export**: Save your work as a JSON file and load it back in later.
-- **Code Generation**: Export your timeline as ready-to-use GSAP code.
+## Funzioni dell'editor originale
 
-## Internal deployment (team tool)
+- Timeline visiva, con zoom.
+- Keyframe: aggiunta, modifica, eliminazione, trascinamento e resize di posizione e durata.
+- Più transform per keyframe: move, scale, rotate, skew, opacity, filtri CSS.
+- Layer multipli (forma, testo, immagine) con selettore CSS per l’export.
+- Anteprima live, play, pausa, loop e yo-yo.
+- Modalità scroll con scrub e export ScrollTrigger.
+- Import ed export JSON del progetto.
+- Generazione del codice GSAP.
 
-- **Desktop only**: layout requires `lg` breakpoint (see app shell).
-- **Persistence**: timelines are stored in browser `localStorage`. Use **Export My Timelines** (JSON) regularly as backup.
-- **Exported GSAP code**: targets `.target` (tween target) and `.your-trigger` (ScrollTrigger). Replace selectors in your project.
-- **Scroll preview markers**: set `NEXT_PUBLIC_SHOW_SCROLL_MARKERS=true` for QA (development shows markers by default).
-- **Scripts**: `npm run dev` | `npm run build` | `npm run start` | `npm run test` (unit tests for tween building).
+## Aggiunte in questo fork
 
-### Known limits (v1)
+### Scroll e pin
 
-- Multiple layers per timeline; no free-form DOM/HTML blocks in preview.
-- No stagger, nested timelines, or multi-track editing.
-- Scroll mode uses the preview scroll area; timeline Play/Pause are disabled in scroll mode.
+- **Blocca in scroll** su più layer insieme. Ogni layer pin è una sezione a tutta altezza: resta ferma mentre scorri e i suoi keyframe seguono lo scroll. I pin si susseguono uno dopo l’altro.
+- **Sezione.** Contenitore in cui metti i layer già creati (forma, testo, immagine e gli altri tipi). Con **Blocca sezione** condividono un solo pin e lo stesso scroller-end del progetto. Senza pin, il gruppo resta nel flusso.
+- **ScrollTrigger proprio** per un layer: start, end, lunghezza dello scroll e selettore CSS del trigger. Il selettore vuoto usa il layer stesso.
+- **Animazione a tempo** in un progetto scroll: il layer parte da solo (anche in loop e yo-yo) e non è legato allo scrub.
+- **Preview qui** e export HTML ripetono pin, scrub e animazioni dello stage.
+- **Playhead e scroll collegati.** Scorrendo l’anteprima, la barra verticale del tempo segue il tratto in cui ti trovi. Trascinando la barra, l’anteprima scorre fino al punto corrispondente.
+- **Apri demo** nel menu Progetto: tre layer (Rosso, Blu, Verde) già bloccati in scroll, senza sostituire le altre timeline.
 
-## 🤝 Contributing
+### Timeline e keyframe
 
-Contributions are what make the open-source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
+- **Label GSAP** sulla timeline: si aggiungono, si rinominano, si trascinano e finiscono nell’export con `addLabel`.
+- **Opzioni tween GSAP** nel keyframe (sezione chiusa di default): ease, stagger, repeat, yoyo e le proprietà extra (autoAlpha, transformOrigin, drawSVG, morphSVG, motionPath, css, scramble, physics, scrollTo, flip e le altre già in elenco nei tipi di transform).
+- **Rotellina del mouse** sugli input numerici di Edit Keyframe, Stato iniziale e Stile. Shift moltiplica il passo per 10. I valori relativi (`+=`, `-=`) e le unità (`px`, `%`) restano.
+- Layer in sidebar **richiudibili**. Stile, duplica ed elimina stanno sotto il nome, anche da chiusi.
 
-1.  Fork the Project
-2.  Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3.  Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4.  Push to the Branch (`git push origin feature/AmazingFeature`)
-5.  Open a Pull Request
+### Layer
 
-## 📄 License
+- Forme: quadrato, cerchio, triangolo, **stella** a cinque punte, più le icone heart, bell, menu e audio.
+- Immagine con **slider di larghezza**.
+- Layer **SVG**, **Codice** (HTML e script), **Pixi** e **modello 3D**.
+- **Stile** del layer: colore, tipografia, ombre, bordo, outline, opacità, filtri e CSS aggiuntivo.
+- Stato iniziale distinto dai keyframe.
+- Move X e Y dello stage coincidono con **Preview qui** (il nome del layer non sposta la forma).
 
-Distributed under the MIT License. See `LICENSE` for more information.
+## Uso
+
+```bash
+npm run dev      # sviluppo
+npm run build    # build di produzione
+npm start        # serve la build su http://localhost:3000
+npm run test     # test sui tween (richiede vitest)
+```
+
+- Solo desktop: sotto il breakpoint `lg` compare “Desktop App Only”.
+- Le timeline restano nel `localStorage` del browser. Esporta il JSON come copia di sicurezza.
+- Marker di scroll in anteprima: `NEXT_PUBLIC_SHOW_SCROLL_MARKERS=true`. In development i marker sono attivi di default.
+
+## Limiti
+
+- L’altezza visiva di una sezione pin è sempre quella dello scroller (`100cqh`). Lo scroller-end è un valore del progetto, condiviso.
+- Un layer è un elemento animato. Più oggetti nello stesso blocco di scroll stanno in una Sezione, oppure dentro un layer Codice o Pixi.
+- In modalità scroll, play e pausa della timeline non guidano lo scrub: il tempo segue lo scroll, salvo i layer con animazione a tempo.
+
+## Licenza
+
+MIT. Vedi `LICENSE`. L’editor originale è di Dymytrii Ishchuk: [gsap-editor.dymytrii.dev](https://gsap-editor.dymytrii.dev/).
