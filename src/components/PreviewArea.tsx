@@ -89,7 +89,6 @@ import {
   partitionScrollPlayback,
   resolveLayerScrollTriggerElement,
   resolvePinnedMasterScrollTrigger,
-  shouldSyncScrollPlayhead,
 } from "@/lib/scroll-trigger-per-layer";
 import {
   layerBelongsToFullpageStage,
@@ -180,8 +179,8 @@ export function PreviewArea() {
   const masterTimelineRef = useRef<gsap.core.Timeline | null>(null);
   const layerTimelinesRef = useRef<Map<string, gsap.core.Timeline>>(new Map());
   const scrollTriggerRef = useRef<ScrollTrigger | null>(null);
-  /** Evita che il playhead dell’editor sovrascriva lo scrub di ScrollTrigger sullo scroll. */
-  const scrollDrivenPlayheadRef = useRef(false);
+  /** Tempo appena scritto dallo scroll, così il playhead non riscrive lo scroll. */
+  const scrollSyncedTimeRef = useRef<number | null>(null);
   /** Mantiene lo scroll durante il rebuild GSAP con anteprima initial state attiva. */
   const scrollTopPreserveRef = useRef<number | null>(null);
   /** Ultimo scrollTop noto (scroll classico): ripristino dopo kill ScrollTrigger. */
@@ -912,6 +911,17 @@ export function PreviewArea() {
             shared.length > 0
         );
 
+        const onScrollPlayhead = contextSafe((self: ScrollTrigger) => {
+          renderAllThreeLayers();
+          renderAllPixiLayers();
+          if (!self.isActive) return;
+          const dur = self.animation?.duration() ?? 0;
+          if (!(dur > 0)) return;
+          const next = self.progress * dur;
+          scrollSyncedTimeRef.current = next;
+          setCurrentTime(next);
+        });
+
         const masterScrollTrigger =
           needsMasterScroll && masterTriggerEl
             ? pinned.length > 0
@@ -941,31 +951,10 @@ export function PreviewArea() {
                   start: masterScrollTrigger.start,
                   end: masterScrollTrigger.end,
                   refreshPriority: pinned.length + 1,
+                  onUpdate: onScrollPlayhead,
                 }
               )
             : undefined;
-
-        const attachScrollTimeSync = (
-          syncTl: gsap.core.Timeline,
-          ownerTargetId: string | null
-        ) => {
-          if (!isScrollMode || !syncTl.scrollTrigger) return;
-          const st = syncTl.scrollTrigger as ScrollTrigger;
-          st.vars.onUpdate = contextSafe((self: ScrollTrigger) => {
-            renderAllThreeLayers();
-            renderAllPixiLayers();
-            if (
-              shouldSyncScrollPlayhead(
-                activeTimeline.activeTargetId,
-                timelineData.targets,
-                ownerTargetId
-              )
-            ) {
-              scrollDrivenPlayheadRef.current = true;
-              setCurrentTime(self.progress * syncTl.duration());
-            }
-          });
-        };
 
         const appendTargetToTimeline = (
           destTl: gsap.core.Timeline,
@@ -1058,6 +1047,7 @@ export function PreviewArea() {
                 scroller: scrollScroller,
                 markers: scrollMarkers,
                 refreshPriority: pinned.length + 1,
+                onUpdate: onScrollPlayhead,
               }
             );
             const layerTl = gsap.timeline({
@@ -1066,7 +1056,6 @@ export function PreviewArea() {
             });
             addLabelsToTimeline(layerTl, activeTimeline.labels);
             appendTargetToTimeline(layerTl, target);
-            attachScrollTimeSync(layerTl, target.id);
             layerTimelinesRef.current.set(target.id, layerTl);
           });
         }
@@ -1092,6 +1081,7 @@ export function PreviewArea() {
                   scroller: scrollScroller,
                   markers: scrollMarkers,
                   refreshPriority: pinCount - index,
+                  onUpdate: onScrollPlayhead,
                 }
               ),
             });
@@ -1100,7 +1090,6 @@ export function PreviewArea() {
               appendTargetToTimeline(sectionTl, layer);
               layerTimelinesRef.current.set(layer.id, sectionTl);
             });
-            attachScrollTimeSync(sectionTl, section.layers[0]?.id ?? null);
           });
           pinned.forEach((target, index) => {
             const esc =
@@ -1121,12 +1110,12 @@ export function PreviewArea() {
                   scroller: scrollScroller,
                   markers: scrollMarkers,
                   refreshPriority: pinCount - (sectionPins.length + index),
+                  onUpdate: onScrollPlayhead,
                 }
               ),
             });
             addLabelsToTimeline(layerTl, activeTimeline.labels);
             appendTargetToTimeline(layerTl, target);
-            attachScrollTimeSync(layerTl, target.id);
             layerTimelinesRef.current.set(target.id, layerTl);
           });
         }
@@ -1151,7 +1140,6 @@ export function PreviewArea() {
         addLabelsToTimeline(tl, activeTimeline.labels);
 
         shared.forEach((target) => appendTargetToTimeline(tl, target));
-        attachScrollTimeSync(tl, null);
 
         masterTimelineRef.current = tl;
         const activeTarget = timelineData.targets.find(
@@ -1294,11 +1282,43 @@ export function PreviewArea() {
   useEffect(() => {
     contextSafe(() => {
       if (isPlaying) return;
-      if (isScrollMode && scrollDrivenPlayheadRef.current) {
-        scrollDrivenPlayheadRef.current = false;
+      if (
+        scrollSyncedTimeRef.current != null &&
+        Math.abs(scrollSyncedTimeRef.current - currentTime) < 0.01
+      ) {
         return;
       }
       if (initialStateLivePreview) return;
+
+      if (isScrollMode) {
+        const pairs: { tl: gsap.core.Timeline; st: ScrollTrigger }[] = [];
+        const push = (tl: gsap.core.Timeline | null | undefined) => {
+          const st = tl?.scrollTrigger as ScrollTrigger | undefined;
+          if (tl && st) pairs.push({ tl, st });
+        };
+        layerTimelinesRef.current.forEach(push);
+        push(masterTimelineRef.current);
+        const activeTl = activeTimeline
+          ? layerTimelinesRef.current.get(activeTimeline.activeTargetId)
+          : undefined;
+        const chosen =
+          pairs.find((pair) => pair.st.isActive) ??
+          pairs.find((pair) => pair.tl === activeTl) ??
+          pairs.find((pair) => pair.tl === masterTimelineRef.current) ??
+          pairs[0];
+        if (chosen) {
+          const dur = chosen.tl.duration();
+          if (dur > 0 && chosen.st.end !== chosen.st.start) {
+            const progress = Math.min(1, Math.max(0, currentTime / dur));
+            if (Math.abs(chosen.st.progress - progress) < 0.01) return;
+            scrollSyncedTimeRef.current = currentTime;
+            chosen.st.scroll(
+              chosen.st.start + (chosen.st.end - chosen.st.start) * progress
+            );
+            return;
+          }
+        }
+      }
 
       const activeId = activeTimeline?.activeTargetId;
       const activeTarget = activeTimeline?.targets.find(
